@@ -174,6 +174,7 @@ vasquez doctor
 | Comando | Descripción |
 |:--|:--|
 | `vasquez check`, `vasquez inject` | Inyecta fallos controlados (malloc/calloc/realloc NULL, cascada, memoria basura) evaluando la resiliencia del código C. |
+| `vasquez plan` | Genera un plan de fallos (fallos.yaml): cada llamada a malloc, calloc, realloc, strdup, fopen, fread, fwrite y fclose que hace el programa, con sus causas (errno), para `vasquez inject --plan`. |
 | `vasquez stress` | Ejecuta una prueba de estrés repetitiva con fallos probabilísticos de asignación. |
 | `vasquez doctor` | Audita el entorno y verifica la disponibilidad del compilador y la librería de inyección. |
 | `vasquez report` | Genera directamente la sección de reporte Markdown de VASQUEZ para Dredd. |
@@ -183,7 +184,7 @@ Ayuda de cada comando: `vasquez <comando> -h`.
 
 ### Salida JSON
 
-Con `--json`, estos comandos emiten el resultado como JSON por la salida estándar, para usarlo desde scripts, ripley o dredd: `vasquez check`, `vasquez inject`, `vasquez stress`, `vasquez doctor`. El de `doctor --json` lleva `schema_version` y `ok`.
+Con `--json`, estos comandos emiten el resultado como JSON por la salida estándar, para usarlo desde scripts, ripley o dredd: `vasquez check`, `vasquez inject`, `vasquez plan`, `vasquez stress`, `vasquez doctor`. El de `doctor --json` lleva `schema_version` y `ok`.
 
 ### Códigos de salida
 
