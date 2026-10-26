@@ -394,6 +394,66 @@ def inject(
         raise typer.Exit(code=1)
 
 
+@app.command("plan")
+def plan_cmd(
+    fuentes: List[Path] = typer.Argument(..., help=AYUDA_FUENTES, exists=True, dir_okay=False),
+    incluir: Optional[List[Path]] = typer.Option(None, "-I", "--include", help=AYUDA_INCLUDE),
+    cflags: str = typer.Option("", "--cflags", help=AYUDA_CFLAGS),
+    salida: Path = typer.Option(Path("fallos.yaml"), "--output", "-o", help="Archivo del plan (lo lee `vasquez inject --plan`)."),
+    max_llamadas: int = typer.Option(10, "--max-llamadas", min=1, help="Cuántas llamadas de cada función hacer fallar, como máximo."),
+    estatico: bool = typer.Option(False, "--estatico", help="Contar los sitios de llamada en el fuente en vez de ejecutar el programa (lo que se hace con una biblioteca sin main)."),
+    sin_fugas: bool = typer.Option(False, "--sin-fugas", help="No pedir la verificación de fugas en los caminos de error."),
+    input_data: str = typer.Option("", "--input", "-i", help="Entrada estándar para la ejecución que cuenta las llamadas."),
+    json_output: bool = typer.Option(False, "--json", help="Emitir el plan y los conteos en JSON."),
+) -> None:
+    """Genera un plan de fallos (fallos.yaml): cada llamada a malloc, calloc, realloc, strdup, fopen,
+    fread, fwrite y fclose que hace el programa, con sus causas (errno), para `vasquez inject --plan`.
+
+    Las llamadas se cuentan ejecutando el programa una vez sin fallos (con la entrada de --input); en
+    una biblioteca sin main, o con --estatico, se cuentan los sitios de llamada en el fuente.
+    """
+    from vasquez.core.plan import (contar_en_fuentes, contar_en_traza, escribir_plan, generar_plan,
+                                   tiene_main)
+
+    fuentes_c = [f for f in fuentes if f.suffix == ".c"]
+    dinamico = not estatico and (fuentes[0].suffix != ".c" or tiene_main(fuentes_c))
+    if dinamico:
+        base = FaultConfig(fault_type=FaultType.MALLOC_FAIL, fail_at_invocation=-1, enable_trace=True)
+        report = _evaluar(fuentes, [base], input_data, incluir, cflags)
+        conteo = contar_en_traza(report.results[0].trace_log)
+        origen = (f"llamadas contadas al ejecutar {fuentes[0].name} sin fallos"
+                  + (" (con la entrada de --input)" if input_data else ""))
+    else:
+        if not fuentes_c:
+            err_console.print("[bold red]Error:[/bold red] --estatico necesita los fuentes .c.")
+            raise typer.Exit(code=SALIDA_NO_EVALUABLE)
+        conteo = contar_en_fuentes(fuentes_c)
+        origen = f"sitios de llamada en {', '.join(f.name for f in fuentes_c)} (análisis del fuente, sin ejecutar)"
+    plan = generar_plan(conteo, max_llamadas=max_llamadas, fugas=not sin_fugas)
+    encabezado = [f"Plan de fallos generado por vasquez plan ({origen}).",
+                  "Conteo: " + (", ".join(f"{fn} {n}" for fn, n in conteo.items()) or "ninguna llamada interceptable"),
+                  f"Usalo con: vasquez inject {' '.join(f.name for f in fuentes)} --plan {salida.name}"]
+    escribir_plan(plan, salida, encabezado)
+    if json_output:
+        print(json.dumps({"schema_version": "1.0.0", "plan": str(salida), "origen": origen, "conteo": conteo,
+                          **plan}, indent=2, ensure_ascii=False))
+        return
+    if not plan["escenarios"]:
+        console.print(f"[yellow]El programa no llama a ninguna función que vasquez pueda hacer fallar ({origen}): "
+                      f"{salida} quedó sin escenarios.[/yellow]")
+        return
+    tabla = Table(title=f"Plan de fallos para {fuentes[0].name}", header_style="bold cyan")
+    tabla.add_column("Función")
+    tabla.add_column("Llamadas", justify="right")
+    tabla.add_column("Escenarios", justify="right")
+    for fn, n in conteo.items():
+        tipos = (fn, "fread_corto") if fn == "fread" else (fn,)
+        tabla.add_row(fn, str(n), str(sum(1 for e in plan["escenarios"] if e["tipo"] in tipos)))
+    console.print(tabla)
+    console.print(f"[green]✓ {len(plan['escenarios'])} escenarios en {salida}[/green] [dim]({origen})[/dim]")
+    console.print(f"[dim]Probalo con: vasquez inject {' '.join(f.name for f in fuentes)} --plan {salida}[/dim]")
+
+
 @app.command("stress")
 def stress_cmd(
     fuentes: List[Path] = typer.Argument(..., help=AYUDA_FUENTES, exists=True, dir_okay=False),

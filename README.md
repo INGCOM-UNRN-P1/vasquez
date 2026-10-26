@@ -121,6 +121,24 @@ Tipos: `malloc`, `calloc`, `realloc`, `strdup`, `posix_memalign`, `fopen`, `fwri
 `fclose`, `fread_corto`, `probabilistico`, `cascada`, `basura`. Un plan inválido (un tipo, una
 clave o un errno desconocidos) sale con código 2 y dice qué escenario está mal.
 
+#### Generar el plan: `vasquez plan`
+
+`vasquez plan <fuentes.c | binario> -o fallos.yaml` arma la matriz sistemática en vez de escribirla a
+mano: ejecuta el programa una vez sin fallos (con `--input` para su entrada), cuenta cuántas veces
+llamó a `malloc`, `calloc`, `realloc`, `strdup`, `fopen`, `fread`, `fwrite` y `fclose`, y genera un
+escenario por cada llamada (hasta `--max-llamadas`, 10 por defecto) y por cada causa: `fopen` con
+`ENOENT` y `EACCES`, `fread`/`fclose` con `EIO`, `fwrite` con disco lleno y `fread_corto`. Con una
+biblioteca sin `main` (o con `--estatico`) cuenta los sitios de llamada en el fuente, sin ejecutar.
+El conteo de `malloc` incluye las reservas internas de la biblioteca de C (la de `fopen`, la de
+`printf`): hacerlas fallar también es un caso real. El archivo pasa la validación de `--plan` antes
+de escribirse.
+
+```bash
+vasquez plan tp.c --input casos/entrada.txt -o fallos.yaml
+vasquez inject tp.c --plan fallos.yaml --input "$(cat casos/entrada.txt)"
+vasquez plan lista.c --estatico -o fallos.yaml   # biblioteca sin main
+```
+
 ```bash
 # Inyectar fallo en realloc en la 1ra ocurrencia
 vasquez inject app --faults "realloc:1"

@@ -21,6 +21,7 @@ está en el directorio del primer fuente y no se pidió ningún otro escenario):
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -106,3 +107,86 @@ def cargar_plan(ruta: Path) -> List[FaultConfig]:
 def plan_junto_a(fuente: Path) -> Path | None:
     candidato = Path(fuente).resolve().parent / NOMBRE_POR_DEFECTO
     return candidato if candidato.is_file() else None
+
+
+# ── Generación del plan (Ola 22): `vasquez plan` ─────────────────────────────────────────────
+
+# Funciones que se pueden hacer fallar, en el orden en que aparecen en el plan.
+FUNCIONES_PLAN = ("malloc", "calloc", "realloc", "strdup", "fopen", "fread", "fwrite", "fclose")
+# Variantes de errno de cada función de archivos: las causas que un programa de P1 debería distinguir.
+ERRNOS_PLAN = {"fopen": ("ENOENT", "EACCES"), "fread": ("EIO",), "fclose": ("EIO",)}
+
+# Una línea por llamada: «fread(10 bytes) -> 10» o «fread llamada #2 -> 0 [FALLO…]»; la de «fread lectura
+# parcial» acompaña a una llamada ya contada.
+_RE_TRAZA = re.compile(r"^\[VASQUEZ\] (?P<fn>malloc|calloc|realloc|strdup|fopen|fread|fwrite|fclose)(?:\(| llamada)"
+                       r"(?:.*\[(?:FALLO FORZADO[^#]*)?#(?P<n>\d+))?")
+
+
+def contar_en_traza(lineas: List[str]) -> Dict[str, int]:
+    """Cuántas veces llamó el programa a cada función, según la traza del inyector sin fallos.
+
+    malloc y strdup comparten el contador del inyector (`#N`): se toma el mayor."""
+    conteo: Dict[str, int] = {}
+    for linea in lineas:
+        m = _RE_TRAZA.match(linea)
+        if not m:
+            continue
+        fn = m["fn"]
+        if fn in ("malloc", "strdup") and m["n"]:
+            conteo["malloc"] = max(conteo.get("malloc", 0), int(m["n"]))
+            if fn == "strdup":
+                conteo["strdup"] = conteo.get("strdup", 0) + 1
+        else:
+            conteo[fn] = conteo.get(fn, 0) + 1
+    return conteo
+
+
+def contar_en_fuentes(fuentes: List[Path]) -> Dict[str, int]:
+    """Sitios de llamada de cada función en los fuentes (sin comentarios ni literales): para una
+    biblioteca sin main, o con --estatico. Cada sitio se cuenta como una llamada."""
+    conteo: Dict[str, int] = {}
+    for fuente in fuentes:
+        texto = Path(fuente).read_text(encoding="utf-8", errors="replace")
+        texto = re.sub(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", " ", texto, flags=re.S)
+        for fn in FUNCIONES_PLAN:
+            n = len(re.findall(rf"(?<![\w.>]){fn}\s*\(", texto))
+            if n:
+                conteo[fn] = conteo.get(fn, 0) + n
+    return conteo
+
+
+def tiene_main(fuentes: List[Path]) -> bool:
+    return any(re.search(r"\bmain\s*\(", Path(f).read_text(encoding="utf-8", errors="replace")) for f in fuentes
+               if Path(f).suffix == ".c")
+
+
+def generar_plan(conteo: Dict[str, int], max_llamadas: int = 10, fugas: bool = True) -> Dict[str, Any]:
+    """La matriz sistemática: cada función × cada llamada (hasta `max_llamadas`) × cada errno."""
+    escenarios: List[Dict[str, Any]] = []
+    for fn in FUNCIONES_PLAN:
+        total = conteo.get(fn, 0)
+        if not total:
+            continue
+        if fn == "fwrite":
+            # El inyector simula el disco lleno por bytes escritos: desde la primera escritura.
+            escenarios.append({"tipo": "fwrite", "despues_de_bytes": 0, "errno": "ENOSPC"})
+            continue
+        for llamada in range(1, min(total, max_llamadas) + 1):
+            for nombre_errno in ERRNOS_PLAN.get(fn, (None,)):
+                escenario: Dict[str, Any] = {"tipo": fn, "llamada": llamada}
+                if nombre_errno:
+                    escenario["errno"] = nombre_errno
+                escenarios.append(escenario)
+        if fn == "fread":
+            escenarios.append({"tipo": "fread_corto", "elementos": 1})
+    return {"escenarios": escenarios, "opciones": {"fugas": fugas}}
+
+
+def escribir_plan(plan: Dict[str, Any], destino: Path, encabezado: List[str]) -> None:
+    """Escribe el plan con un encabezado comentado y comprueba que `cargar_plan` lo acepte."""
+    texto = "".join(f"# {linea}\n" for linea in encabezado)
+    texto += yaml.safe_dump(plan, allow_unicode=True, sort_keys=False, default_flow_style=None)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(texto, encoding="utf-8")
+    if plan["escenarios"]:
+        cargar_plan(destino)
