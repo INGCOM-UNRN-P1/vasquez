@@ -107,7 +107,7 @@ def generar_seccion_markdown(report: RobustnessReport) -> str:
     ]
     lines.append(f"- **Archivo analizado:** `{Path(report.target_binary).name}`")
     lines.append(f"- **Escenarios inyectados:** {report.total_scenarios_tested}")
-    lines.append(f"- **Crashes / Fallos de control:** {report.crashed_scenarios_count}\n")
+    lines.append(f"- **Fallas de control:** {report.crashed_scenarios_count}\n")
     if report.passed:
         lines.append("> [!TIP]\n> **Manejo Defensivo Verificado:** El código manejó correctamente los retornos `NULL` de malloc/fopen sin crashear ni corromper memoria.\n")
     else:
@@ -476,7 +476,7 @@ def stress_cmd(
 
     console.print(f"[bold cyan]Prueba de Estrés Probabilístico ({iterations} corridas con p={prob}):[/bold cyan]")
     console.print(f"• Corridas exitosas / manejadas: [green]{report.passed_scenarios_count}/{iterations}[/green]")
-    console.print(f"• Caídas / Crashes: [red]{report.crashed_scenarios_count}/{iterations}[/red]")
+    console.print(f"• Fallas: [red]{report.crashed_scenarios_count}/{iterations}[/red]")
 
     if report.passed:
         console.print("[bold green]✓ El programa resistió todas las iteraciones de estrés sin crashear.[/bold green]")

@@ -201,7 +201,7 @@ def run_single_fault_scenario(
             signal_name="TIMEOUT",
             handled_gracefully=False,
             crash_category="INFINITE_LOOP",
-            diagnosis=f"Timeout superado al inyectar fallo en {fault.fault_type.value} (posible lazo infinito)."
+            diagnosis=f"Se superó el tiempo límite al inyectar fallo en {fault.fault_type.value} (posible lazo infinito)."
         )
 
 

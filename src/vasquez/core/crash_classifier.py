@@ -57,7 +57,7 @@ def classify_execution(
 
     if signal_name == "TIMEOUT":
         diag = (
-            f"Timeout superado durante la inyección de {fault.fault_type.value}. "
+            f"Se superó el tiempo límite durante la inyección de {fault.fault_type.value}. "
             "Causa raíz: El programa entró en un lazo infinito al intentar reintentar la operación fallida."
         )
         return "INFINITE_LOOP", diag, False
