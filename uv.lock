@@ -334,7 +334,7 @@ wheels = [
 
 [[package]]
 name = "vasquez"
-version = "0.2.0"
+version = "2027-A.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

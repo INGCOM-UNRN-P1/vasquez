@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vasquez"
-version = "0.2.0"
+version = "2027-A.0"
 description = "Motor de inyección de fallos de entorno y hardware (Fault Injection Engine) en C vía LD_PRELOAD"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
